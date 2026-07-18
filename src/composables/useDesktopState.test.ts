@@ -326,6 +326,24 @@ describe('removeThreadFromGroups', () => {
   })
 })
 
+describe('restored thread hydration', () => {
+  it('adds a restored archived thread to the active sidebar immediately', () => {
+    installTestWindow()
+    const state = useDesktopState()
+    const restored = thread('restored-thread', '/tmp/restored-project')
+
+    state.addRestoredThreadToActiveList(restored)
+
+    expect(state.projectGroups.value.map((group) => ({
+      projectName: group.projectName,
+      threads: group.threads.map((item) => ({ id: item.id, cwd: item.cwd })),
+    }))).toEqual([{
+      projectName: 'restored-project',
+      threads: [{ id: 'restored-thread', cwd: '/tmp/restored-project' }],
+    }])
+  })
+})
+
 describe('workspace roots project persistence helpers', () => {
   it('collects duplicate-path project roots by full path when removing a project', () => {
     const rootsState: WorkspaceRootsState = {

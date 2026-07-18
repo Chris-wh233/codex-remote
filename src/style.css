@@ -1876,6 +1876,45 @@
   @apply bg-zinc-900 text-zinc-200;
 }
 
+:root.dark .archived-toolbar,
+:root.dark .archived-group {
+  @apply border-zinc-800;
+}
+
+:root.dark .archived-search,
+:root.dark .archived-refresh,
+:root.dark .archived-restore,
+:root.dark .archived-load-more {
+  @apply border-zinc-700 bg-zinc-950 text-zinc-300;
+}
+
+:root.dark .archived-refresh:hover,
+:root.dark .archived-restore:hover,
+:root.dark .archived-load-more:hover {
+  @apply bg-zinc-900 text-zinc-50;
+}
+
+:root.dark .archived-search-input,
+:root.dark .archived-group-title,
+:root.dark .archived-thread-title {
+  @apply text-zinc-100;
+}
+
+:root.dark .archived-thread-row {
+  @apply border-zinc-800;
+}
+
+:root.dark .archived-thread-preview,
+:root.dark .archived-thread-meta,
+:root.dark .archived-group-header,
+:root.dark .archived-state {
+  @apply text-zinc-400;
+}
+
+:root.dark .archived-error {
+  @apply border-rose-900 bg-rose-950 text-rose-300;
+}
+
 @media (max-width: 768px) {
   .thread-composer-input,
   .composer-dropdown-search-input,

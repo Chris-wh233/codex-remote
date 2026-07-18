@@ -11,6 +11,10 @@
 2. If the response has `nextCursor`, repeat with that cursor and a bounded page size.
 3. Choose one returned thread id and send `thread/unarchive` with that `threadId`.
 4. List archived and unarchived threads again.
+5. Open the sidebar `Archived` entry and confirm the `#/archived` route renders the archived groups.
+6. Filter by title, preview, project name, and cwd, then clear the filter.
+7. Restore one row and confirm it disappears from the archived page and appears in the active sidebar without navigating away.
+8. Verify the page in light and dark themes at 1440x900, 375x812, and 768x1024.
 
 #### Expected results
 
@@ -18,6 +22,8 @@
 - The restored id disappears from `archived:true` results.
 - The restored id appears in `archived:false` results without direct filesystem moves.
 - No archived-list request occurs during normal app startup before the archive surface is opened.
+- Opening the archive surface issues one initial bounded archived-list request and no per-row detail requests.
+- Search, restore controls, paths, titles, and timestamps do not overlap or overflow at the tested viewports.
 
 #### Rollback / cleanup
 

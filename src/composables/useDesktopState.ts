@@ -4195,6 +4195,15 @@ export function useDesktopState() {
     applyThreadFlags()
   }
 
+  function addRestoredThreadToActiveList(thread: UiThread): void {
+    if (!thread.id.trim()) return
+    loadedThreadListGroups = mergeThreadGroupPages(loadedThreadListGroups, [{
+      projectName: thread.projectName,
+      threads: [thread],
+    }])
+    applyThreadGroups(loadedThreadListGroups, loadedThreadListRootsState)
+  }
+
   function mergeThreadGroupPages(previous: UiProjectGroup[], incoming: UiProjectGroup[]): UiProjectGroup[] {
     if (previous.length === 0) return incoming
     if (incoming.length === 0) return previous
@@ -5677,6 +5686,7 @@ export function useDesktopState() {
     setThreadTerminalOpen,
     toggleSelectedThreadTerminal,
     archiveThreadById,
+    addRestoredThreadToActiveList,
     renameThreadById,
     forkThreadById,
     forkThreadFromTurn,

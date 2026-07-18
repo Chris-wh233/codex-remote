@@ -5,6 +5,20 @@ export type UiLanguage = 'en' | 'zh-CN'
 const UI_LANGUAGE_STORAGE_KEY = 'codex-web-local.ui-language.v1'
 
 const zhCN: Record<string, string> = {
+  'Archived': '已归档',
+  'Restorable conversations': '可恢复的会话',
+  'Search archived threads': '搜索已归档会话',
+  'Refresh archived threads': '刷新已归档会话',
+  'Loading archived threads...': '正在加载已归档会话...',
+  'No matching archived threads': '没有匹配的已归档会话',
+  'No archived threads': '没有已归档会话',
+  'Restore thread': '恢复会话',
+  'Restoring...': '正在恢复...',
+  'Restore': '恢复',
+  'Projectless': '无项目',
+  'Load more': '加载更多',
+  'Failed to load archived threads': '加载已归档会话失败',
+  'Failed to restore thread': '恢复会话失败',
   'English': 'English',
   'Simplified Chinese': '简体中文',
   'Search threads': '搜索线程',
