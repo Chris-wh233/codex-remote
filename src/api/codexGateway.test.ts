@@ -1,5 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { getAvailableModelIds, getThreadDetail, listDirectoryComposioConnectors, resumeThread, startThreadTurn } from './codexGateway'
+import {
+  getArchivedThreadGroupsPage,
+  getAvailableModelIds,
+  getThreadDetail,
+  listDirectoryComposioConnectors,
+  resumeThread,
+  startThreadTurn,
+  unarchiveThread,
+} from './codexGateway'
 
 function mockRpcFetch(): { requests: Array<{ method: string, params: Record<string, unknown> }> } {
   const requests: Array<{ method: string, params: Record<string, unknown> }> = []
@@ -58,6 +66,52 @@ describe('startThreadTurn collaboration mode payloads', () => {
         developer_instructions: null,
       },
     })
+  })
+})
+
+describe('archived thread lifecycle', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('lists archived threads with independent pagination', async () => {
+    const requests: Array<{ method: string; params: Record<string, unknown> }> = []
+    vi.stubGlobal('fetch', vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const body = typeof init?.body === 'string'
+        ? JSON.parse(init.body) as { method: string; params: Record<string, unknown> }
+        : { method: '', params: {} }
+      requests.push(body)
+      return new Response(JSON.stringify({ result: { data: [], nextCursor: 'next-archived-page' } }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    }))
+
+    await expect(getArchivedThreadGroupsPage('archived-cursor', 25)).resolves.toEqual({
+      groups: [],
+      nextCursor: 'next-archived-page',
+    })
+    expect(requests).toEqual([{
+      method: 'thread/list',
+      params: {
+        archived: true,
+        limit: 25,
+        sortKey: 'updated_at',
+        modelProviders: [],
+        cursor: 'archived-cursor',
+      },
+    }])
+  })
+
+  it('restores an archived thread through app-server', async () => {
+    const { requests } = mockRpcFetch()
+
+    await unarchiveThread('archived-thread')
+
+    expect(requests).toEqual([{
+      method: 'thread/unarchive',
+      params: { threadId: 'archived-thread' },
+    }])
   })
 })
 

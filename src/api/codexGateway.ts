@@ -729,9 +729,9 @@ export type ThreadTurnPage = {
   turnIndexByTurnId: ThreadTurnIndexById
 }
 
-async function getThreadGroupsPageV2(cursor: string | null, limit: number): Promise<ThreadGroupsPage> {
+async function getThreadGroupsPageV2(cursor: string | null, limit: number, archived: boolean): Promise<ThreadGroupsPage> {
   const payload = await callRpc<ThreadListResponse>('thread/list', {
-    archived: false,
+    archived,
     limit,
     sortKey: 'updated_at',
     modelProviders: [],
@@ -819,7 +819,7 @@ async function getOlderThreadMessagesV2(threadId: string, beforeTurnId: string, 
 
 export async function getThreadGroups(): Promise<UiProjectGroup[]> {
   try {
-    return (await getThreadGroupsPageV2(null, INITIAL_THREAD_LIST_LIMIT)).groups
+    return (await getThreadGroupsPageV2(null, INITIAL_THREAD_LIST_LIMIT, false)).groups
   } catch (error) {
     throw normalizeCodexApiError(error, 'Failed to load thread groups', 'thread/list')
   }
@@ -830,9 +830,20 @@ export async function getThreadGroupsPage(
   limit = INITIAL_THREAD_LIST_LIMIT,
 ): Promise<ThreadGroupsPage> {
   try {
-    return await getThreadGroupsPageV2(cursor, limit)
+    return await getThreadGroupsPageV2(cursor, limit, false)
   } catch (error) {
     throw normalizeCodexApiError(error, 'Failed to load thread groups', 'thread/list')
+  }
+}
+
+export async function getArchivedThreadGroupsPage(
+  cursor: string | null = null,
+  limit = INITIAL_THREAD_LIST_LIMIT,
+): Promise<ThreadGroupsPage> {
+  try {
+    return await getThreadGroupsPageV2(cursor, limit, true)
+  } catch (error) {
+    throw normalizeCodexApiError(error, 'Failed to load archived thread groups', 'thread/list')
   }
 }
 
@@ -1548,6 +1559,10 @@ export async function resumeThread(threadId: string): Promise<ResumedThread> {
 
 export async function archiveThread(threadId: string): Promise<void> {
   await callRpc('thread/archive', { threadId })
+}
+
+export async function unarchiveThread(threadId: string): Promise<void> {
+  await callRpc('thread/unarchive', { threadId })
 }
 
 export async function renameThread(threadId: string, threadName: string): Promise<void> {

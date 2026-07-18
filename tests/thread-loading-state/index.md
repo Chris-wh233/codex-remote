@@ -35,3 +35,4 @@ Return to the [manual test index](../../tests.md).
 | [Missing thread route errors render in chat](missing-thread-route-errors-render-in-chat.md) |
 | [Non-thread startup selection priming](non-thread-startup-selection-priming.md) |
 | [Feature: All unarchived threads remain visible](all-unarchived-threads-remain-visible.md) |
+| [Feature: Archived thread list and restore API](archived-thread-list-and-restore-api.md) |
