@@ -85,7 +85,7 @@ const LEGACY_COLLABORATION_MODE_STORAGE_KEY = 'codex-web-local.collaboration-mod
 const NEW_THREAD_COLLABORATION_MODE_CONTEXT = '__new-thread__'
 const NEW_THREAD_PROVIDER_MODEL_CONTEXT_PREFIX = '__new-thread-provider__::'
 const EVENT_SYNC_DEBOUNCE_MS = 220
-const BACKGROUND_THREAD_PAGINATION_DELAY_MS = 10_000
+const BACKGROUND_THREAD_PAGINATION_DELAY_MS = 500
 const RATE_LIMIT_REFRESH_DEBOUNCE_MS = 500
 const TURN_START_FOLLOW_UP_SYNC_DELAY_MS = 3000
 const RECENT_THREAD_MESSAGE_LOAD_REUSE_MS = 2000
@@ -2326,7 +2326,7 @@ export function useDesktopState() {
       clearInterruptPersistenceGate(threadId)
     }
     applyThreadFlags()
-    if (!nextInProgress && !hasActiveInProgressThreads() && threadListNextCursor) {
+    if (!nextInProgress && threadListNextCursor) {
       scheduleRemainingThreadPages()
     }
   }
@@ -4236,12 +4236,8 @@ export function useDesktopState() {
       })
   }
 
-  function hasActiveInProgressThreads(): boolean {
-    return Object.values(inProgressById.value).some((value) => value === true)
-  }
-
   function scheduleRemainingThreadPages(rootsState: WorkspaceRootsState | null = loadedThreadListRootsState): void {
-    if (!threadListNextCursor || isLoadingRemainingThreadPages || hasActiveInProgressThreads()) return
+    if (!threadListNextCursor || isLoadingRemainingThreadPages) return
 
     loadedThreadListRootsState = rootsState
 
@@ -4256,14 +4252,15 @@ export function useDesktopState() {
 
     threadListBackgroundTimer = window.setTimeout(() => {
       threadListBackgroundTimer = null
-      if (!threadListNextCursor || hasActiveInProgressThreads()) return
+      if (!threadListNextCursor) return
       void loadRemainingThreadPages(loadedThreadListRootsState)
     }, BACKGROUND_THREAD_PAGINATION_DELAY_MS)
   }
 
   async function loadRemainingThreadPages(rootsState: WorkspaceRootsState | null): Promise<void> {
-    if (isLoadingRemainingThreadPages || !threadListNextCursor || hasActiveInProgressThreads()) return
+    if (isLoadingRemainingThreadPages || !threadListNextCursor) return
     isLoadingRemainingThreadPages = true
+    let shouldContinue = false
 
     try {
       const page = await getThreadGroupsPage(threadListNextCursor, getBackgroundThreadListLimit())
@@ -4272,11 +4269,12 @@ export function useDesktopState() {
       isThreadListFullyLoaded.value = hasLoadedAllThreadPages
       loadedThreadListGroups = mergeThreadGroupPages(loadedThreadListGroups, page.groups)
       applyThreadGroups(loadedThreadListGroups, rootsState)
+      shouldContinue = page.nextCursor !== null
     } catch {
       // Keep the first page usable; a later refresh can retry remaining pages.
     } finally {
       isLoadingRemainingThreadPages = false
-      if (threadListNextCursor && !hasActiveInProgressThreads()) {
+      if (shouldContinue) {
         scheduleRemainingThreadPages(rootsState)
       }
     }

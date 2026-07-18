@@ -12,12 +12,15 @@ Thread loading uses a smaller initial list page, hydrates later pages in the bac
 1. Open the app home route
 2. Inspect the first `thread/list` RPC request
 3. Keep the app open and watch subsequent `thread/list` RPC requests
-4. Open `/thread/<older-thread-id>` directly for a valid thread outside the first page
+4. Start a long-running turn while background pages are still loading
+5. Open `/thread/<older-thread-id>` directly for a valid thread outside the first page
 
 #### Expected Results
 - The first `thread/list` request uses a smaller initial limit instead of 100
-- Later thread pages load in the background using `nextCursor`
+- Later thread pages load serially in 100-thread pages using `nextCursor`, about 500 ms apart
+- An in-progress turn does not pause background thread pagination
 - The sidebar gains older threads as background pages complete
+- At most one background `thread/list` request is in flight, and a failed page does not retry continuously
 - The direct older thread URL stays on the thread route and loads messages instead of redirecting home
 
 #### Rollback/Cleanup

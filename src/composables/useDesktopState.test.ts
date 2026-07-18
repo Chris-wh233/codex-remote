@@ -526,6 +526,65 @@ describe('startup request deduplication', () => {
     }
   })
 
+  it('loads remaining thread pages serially while another thread is in progress', async () => {
+    installTestWindow()
+    const scheduledTimers: Array<{ callback: () => void; delay: number }> = []
+    vi.mocked(window.setTimeout).mockImplementation(((callback: TimerHandler, delay?: number) => {
+      if (typeof callback === 'function') {
+        scheduledTimers.push({ callback: callback as () => void, delay: delay ?? 0 })
+      }
+      return scheduledTimers.length
+    }) as typeof window.setTimeout)
+    gatewayMocks.getThreadGroupsPage
+      .mockResolvedValueOnce({
+        groups: [{ projectName: 'Project', threads: [thread('active-thread', '/tmp/project')] }],
+        nextCursor: 'page-2',
+      })
+      .mockResolvedValueOnce({
+        groups: [{ projectName: 'Project', threads: [thread('older-thread', '/tmp/project')] }],
+        nextCursor: 'page-3',
+      })
+      .mockResolvedValueOnce({
+        groups: [{ projectName: 'Archive', threads: [thread('oldest-thread', '/tmp/archive')] }],
+        nextCursor: null,
+      })
+    gatewayMocks.resumeThread.mockResolvedValue(null)
+    gatewayMocks.getThreadDetail.mockResolvedValue({
+      messages: [],
+      inProgress: true,
+      activeTurnId: 'turn-1',
+      turnIndexByTurnId: {},
+      hasMoreOlder: false,
+    })
+
+    const state = useDesktopState()
+    await state.refreshAll({ includeSelectedThreadMessages: false })
+    const firstBackgroundTimer = scheduledTimers.find((timer) => timer.delay === 500)
+    expect(firstBackgroundTimer).toBeDefined()
+
+    state.primeSelectedThread('active-thread')
+    await state.loadMessages('active-thread')
+    firstBackgroundTimer!.callback()
+    await Promise.resolve()
+    await Promise.resolve()
+
+    expect(gatewayMocks.getThreadGroupsPage).toHaveBeenNthCalledWith(2, 'page-2', 100)
+    const secondBackgroundTimer = scheduledTimers.filter((timer) => timer.delay === 500).at(-1)
+    expect(secondBackgroundTimer).not.toBe(firstBackgroundTimer)
+    secondBackgroundTimer!.callback()
+    await Promise.resolve()
+    await Promise.resolve()
+
+    expect(gatewayMocks.getThreadGroupsPage).toHaveBeenNthCalledWith(3, 'page-3', 100)
+    expect(gatewayMocks.getThreadGroupsPage).toHaveBeenCalledTimes(3)
+    expect(state.projectGroups.value.flatMap((group) => group.threads).map((row) => row.id)).toEqual([
+      'active-thread',
+      'older-thread',
+      'oldest-thread',
+    ])
+    expect(state.isThreadListFullyLoaded.value).toBe(true)
+  })
+
   it('reuses a just-loaded skills list for the same selected cwd', async () => {
     installTestWindow()
     const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(1000)
