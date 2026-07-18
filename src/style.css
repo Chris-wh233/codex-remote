@@ -598,7 +598,7 @@
 }
 
 :root.dark .thread-delete-button[data-confirming='true'] {
-  @apply bg-rose-500 text-white hover:bg-rose-400;
+  @apply bg-zinc-200 text-zinc-900 hover:bg-white;
 }
 
 :root.dark .message-bubble {

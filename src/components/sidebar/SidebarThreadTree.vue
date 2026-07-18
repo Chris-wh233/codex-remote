@@ -39,11 +39,11 @@
                   class="thread-delete-button"
                   type="button"
                   :data-confirming="isInlineDeleteConfirming(thread.id)"
-                  :title="isInlineDeleteConfirming(thread.id) ? 'Confirm delete' : t('Delete thread')"
+                  :title="isInlineDeleteConfirming(thread.id) ? t('Confirm archive') : t('Archive thread')"
                   @click.stop="onInlineDeleteClick(thread.id)"
                 >
-                  <span v-if="isInlineDeleteConfirming(thread.id)" class="thread-delete-confirm-label">Confirm</span>
-                  <IconTablerTrash v-else class="thread-icon" />
+                  <span v-if="isInlineDeleteConfirming(thread.id)" class="thread-delete-confirm-label">{{ t('Confirm') }}</span>
+                  <IconTablerArchive v-else class="thread-icon" />
                 </button>
               </span>
             </template>
@@ -207,11 +207,11 @@
                 class="thread-delete-button"
                 type="button"
                 :data-confirming="isInlineDeleteConfirming(thread.id)"
-                :title="isInlineDeleteConfirming(thread.id) ? 'Confirm delete' : t('Delete thread')"
+                :title="isInlineDeleteConfirming(thread.id) ? t('Confirm archive') : t('Archive thread')"
                 @click.stop="onInlineDeleteClick(thread.id)"
               >
-                <span v-if="isInlineDeleteConfirming(thread.id)" class="thread-delete-confirm-label">Confirm</span>
-                <IconTablerTrash v-else class="thread-icon" />
+                <span v-if="isInlineDeleteConfirming(thread.id)" class="thread-delete-confirm-label">{{ t('Confirm') }}</span>
+                <IconTablerArchive v-else class="thread-icon" />
               </button>
             </span>
           </template>
@@ -412,11 +412,11 @@
                       class="thread-delete-button"
                       type="button"
                       :data-confirming="isInlineDeleteConfirming(thread.id)"
-                      :title="isInlineDeleteConfirming(thread.id) ? 'Confirm delete' : t('Delete thread')"
+                      :title="isInlineDeleteConfirming(thread.id) ? t('Confirm archive') : t('Archive thread')"
                       @click.stop="onInlineDeleteClick(thread.id)"
                     >
-                      <span v-if="isInlineDeleteConfirming(thread.id)" class="thread-delete-confirm-label">Confirm</span>
-                      <IconTablerTrash v-else class="thread-icon" />
+                      <span v-if="isInlineDeleteConfirming(thread.id)" class="thread-delete-confirm-label">{{ t('Confirm') }}</span>
+                      <IconTablerArchive v-else class="thread-icon" />
                     </button>
                   </span>
                 </template>
@@ -541,11 +541,11 @@
                   class="thread-delete-button"
                   type="button"
                   :data-confirming="isInlineDeleteConfirming(thread.id)"
-                  :title="isInlineDeleteConfirming(thread.id) ? 'Confirm delete' : t('Delete thread')"
+                  :title="isInlineDeleteConfirming(thread.id) ? t('Confirm archive') : t('Archive thread')"
                   @click.stop="onInlineDeleteClick(thread.id)"
                 >
-                  <span v-if="isInlineDeleteConfirming(thread.id)" class="thread-delete-confirm-label">Confirm</span>
-                  <IconTablerTrash v-else class="thread-icon" />
+                  <span v-if="isInlineDeleteConfirming(thread.id)" class="thread-delete-confirm-label">{{ t('Confirm') }}</span>
+                  <IconTablerArchive v-else class="thread-icon" />
                 </button>
               </span>
             </template>
@@ -642,8 +642,8 @@
         <button class="thread-menu-item" type="button" @click="openRenameThreadDialog(openThreadMenuThread.id, openThreadMenuThread.title)">
           {{ t('Rename thread') }}
         </button>
-        <button class="thread-menu-item thread-menu-item-danger" type="button" @click="openDeleteThreadDialog(openThreadMenuThread.id, openThreadMenuThread.title)">
-          {{ t('Delete thread') }}
+        <button class="thread-menu-item" type="button" @click="openDeleteThreadDialog(openThreadMenuThread.id, openThreadMenuThread.title)">
+          {{ t('Archive thread') }}
         </button>
       </div>
     </Teleport>
@@ -672,8 +672,8 @@
 
     <Teleport to="body">
       <div v-if="deleteThreadDialogVisible" class="rename-thread-overlay" @click.self="closeDeleteThreadDialog">
-        <div class="rename-thread-panel" role="dialog" aria-modal="true" aria-label="Delete thread">
-          <h3 class="rename-thread-title">{{ deleteThreadHasAutomation ? 'Archive chat and remove automations?' : 'Delete thread?' }}</h3>
+        <div class="rename-thread-panel" role="dialog" aria-modal="true" :aria-label="t('Archive thread')">
+          <h3 class="rename-thread-title">{{ deleteThreadHasAutomation ? t('Archive chat and remove automations?') : t('Archive thread?') }}</h3>
           <p class="rename-thread-subtitle">
             <template v-if="deleteThreadHasAutomation">
               This will archive the thread "{{ deleteThreadTitle }}" and remove the attached heartbeat automations.
@@ -684,8 +684,13 @@
           </p>
           <div class="rename-thread-actions">
             <button class="rename-thread-button" type="button" @click="closeDeleteThreadDialog">Cancel</button>
-            <button class="rename-thread-button rename-thread-button-danger" type="button" @click="submitDeleteThread">
-              {{ deleteThreadHasAutomation ? 'Archive and remove' : 'Delete' }}
+            <button
+              class="rename-thread-button"
+              :class="deleteThreadHasAutomation ? 'rename-thread-button-danger' : 'rename-thread-button-primary'"
+              type="button"
+              @click="submitDeleteThread"
+            >
+              {{ deleteThreadHasAutomation ? t('Archive and remove') : t('Archive') }}
             </button>
           </div>
         </div>
@@ -897,7 +902,7 @@ import IconTablerFolder from '../icons/IconTablerFolder.vue'
 import IconTablerFolderOpen from '../icons/IconTablerFolderOpen.vue'
 import IconTablerGitFork from '../icons/IconTablerGitFork.vue'
 import IconTablerBolt from '../icons/IconTablerBolt.vue'
-import IconTablerTrash from '../icons/IconTablerTrash.vue'
+import IconTablerArchive from '../icons/IconTablerArchive.vue'
 import { useUiLanguage } from '../../composables/useUiLanguage'
 import { useFeedbackDiagnostics } from '../../composables/useFeedbackDiagnostics'
 import { getPathLeafName, getPathParent, isAbsoluteLikePath, isProjectlessChatPath } from '../../pathUtils.js'
@@ -3219,7 +3224,7 @@ onBeforeUnmount(() => {
 }
 
 .thread-delete-button[data-confirming='true'] {
-  @apply z-10 h-5 min-w-16 px-1.5 bg-rose-600 text-white opacity-100 pointer-events-auto shadow-sm;
+  @apply z-10 h-5 min-w-16 px-1.5 bg-zinc-700 text-white opacity-100 pointer-events-auto shadow-sm;
 }
 
 .thread-delete-confirm-label {
