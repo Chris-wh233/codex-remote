@@ -91,7 +91,7 @@ afterEach(() => {
 })
 
 describe('filterGroupsByWorkspaceRoots', () => {
-  it('keeps projectless chats visible when workspace roots are configured', () => {
+  it('keeps every unarchived project visible when workspace roots are configured', () => {
     const groups: UiProjectGroup[] = [
       {
         projectName: 'Projectless',
@@ -116,6 +116,7 @@ describe('filterGroupsByWorkspaceRoots', () => {
     expect(filterGroupsByWorkspaceRoots(groups, rootsState).map((group) => group.projectName)).toEqual([
       'Projectless',
       'allowed-project',
+      'other-project',
     ])
   })
 
@@ -258,7 +259,7 @@ describe('filterGroupsByWorkspaceRoots', () => {
     ])
   })
 
-  it('does not group unrelated git worktrees under a same-leaf workspace root project', () => {
+  it('keeps unrelated git worktrees visible outside the same-leaf workspace root project', () => {
     const groups: UiProjectGroup[] = [
       {
         projectName: 'codex-web-local',
@@ -277,6 +278,7 @@ describe('filterGroupsByWorkspaceRoots', () => {
 
     expect(filterGroupsByWorkspaceRoots(groups, rootsState).map((group) => [group.projectName, group.threads.map((row) => row.id)])).toEqual([
       ['/Users/igor/Git-projects/codex-web-local', ['main-chat']],
+      ['/tmp/other/.git/worktrees/codex-web-local', ['other-git-worktree-chat']],
     ])
   })
 })
