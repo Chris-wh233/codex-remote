@@ -1465,6 +1465,7 @@ export function useDesktopState() {
   const isLoadingThreads = ref(false)
   const isLoadingMessages = ref(false)
   const isThreadListFullyLoaded = ref(false)
+  const archivedThreadsRevision = ref(0)
   const isSendingMessage = ref(false)
   const isInterruptingTurn = ref(false)
   const isUpdatingSpeedMode = ref(false)
@@ -5508,6 +5509,9 @@ export function useDesktopState() {
         void recoverBridgeState()
         return
       }
+      if (notification.method === 'thread/archived' || notification.method === 'thread/unarchived') {
+        archivedThreadsRevision.value += 1
+      }
       applyRealtimeUpdates(notification)
       queueEventDrivenSync(notification)
     })
@@ -5667,6 +5671,7 @@ export function useDesktopState() {
     hasMoreOlderMessages,
     isLoadingThreads,
     isThreadListFullyLoaded,
+    archivedThreadsRevision,
     isLoadingMessages,
     isLoadingOlderMessages,
     isSendingMessage,

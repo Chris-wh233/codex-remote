@@ -73,7 +73,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { getArchivedThreadGroupsPage, unarchiveThread } from '../../api/codexGateway'
 import { useUiLanguage } from '../../composables/useUiLanguage'
 import type { UiProjectGroup, UiThread } from '../../types/codex'
@@ -84,8 +84,12 @@ import IconTablerSearch from '../icons/IconTablerSearch.vue'
 const emit = defineEmits<{
   restored: [thread: UiThread]
 }>()
+const props = defineProps<{
+  refreshRevision: number
+}>()
 
 const { t } = useUiLanguage()
+const ARCHIVED_REFRESH_DEBOUNCE_MS = 220
 const groups = ref<UiProjectGroup[]>([])
 const nextCursor = ref<string | null>(null)
 const searchQuery = ref('')
@@ -93,6 +97,8 @@ const isLoading = ref(false)
 const hasLoaded = ref(false)
 const loadError = ref('')
 const restoringByThreadId = ref<Record<string, boolean>>({})
+let refreshTimer: number | null = null
+let refreshPending = false
 
 const filteredGroups = computed(() => {
   const query = searchQuery.value.trim().toLowerCase()
@@ -149,7 +155,19 @@ async function loadArchivedThreads(reset: boolean): Promise<void> {
     loadError.value = error instanceof Error ? error.message : t('Failed to load archived threads')
   } finally {
     isLoading.value = false
+    if (refreshPending && refreshTimer === null) queueArchivedRefresh()
   }
+}
+
+function queueArchivedRefresh(): void {
+  refreshPending = true
+  if (refreshTimer !== null || typeof window === 'undefined') return
+  refreshTimer = window.setTimeout(() => {
+    refreshTimer = null
+    if (isLoading.value) return
+    refreshPending = false
+    void loadArchivedThreads(true)
+  }, ARCHIVED_REFRESH_DEBOUNCE_MS)
 }
 
 async function restoreThread(thread: UiThread): Promise<void> {
@@ -176,6 +194,12 @@ function formatUpdatedAt(value: string): string {
 
 onMounted(() => {
   void loadArchivedThreads(true)
+})
+
+watch(() => props.refreshRevision, queueArchivedRefresh)
+
+onBeforeUnmount(() => {
+  if (refreshTimer !== null) window.clearTimeout(refreshTimer)
 })
 </script>
 

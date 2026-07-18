@@ -695,6 +695,26 @@ describe('startup request deduplication', () => {
       nowSpy.mockRestore()
     }
   })
+
+  it('tracks archived-list changes from the shared notification stream', () => {
+    installTestWindow()
+    let notificationHandler: ((notification: { method: string; params?: unknown }) => void) | undefined
+    gatewayMocks.subscribeCodexNotifications.mockImplementation((handler) => {
+      notificationHandler = handler as typeof notificationHandler
+      return vi.fn()
+    })
+
+    const state = useDesktopState()
+    state.startPolling()
+    expect(state.archivedThreadsRevision.value).toBe(0)
+
+    notificationHandler!({ method: 'thread/name/updated', params: { threadId: 'thread-1' } })
+    expect(state.archivedThreadsRevision.value).toBe(0)
+
+    notificationHandler!({ method: 'thread/archived', params: { threadId: 'thread-1' } })
+    notificationHandler!({ method: 'thread/unarchived', params: { threadId: 'thread-2' } })
+    expect(state.archivedThreadsRevision.value).toBe(2)
+  })
 })
 
 describe('live error overlay', () => {

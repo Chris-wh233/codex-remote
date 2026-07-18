@@ -626,7 +626,10 @@
             />
           </template>
           <template v-else-if="isArchivedRoute">
-            <ArchivedThreadsPanel @restored="onArchivedThreadRestored" />
+            <ArchivedThreadsPanel
+              :refresh-revision="archivedThreadsRevision"
+              @restored="onArchivedThreadRestored"
+            />
           </template>
           <template v-else-if="isHomeRoute">
             <div class="content-grid content-grid-home">
@@ -1453,6 +1456,7 @@ const {
   hasMoreOlderMessages,
   isLoadingThreads,
   isThreadListFullyLoaded,
+  archivedThreadsRevision,
   isLoadingMessages,
   isLoadingOlderMessages,
   isSendingMessage,
