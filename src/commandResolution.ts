@@ -52,37 +52,47 @@ function getPotentialCodexPackageDirs(prefix: string): string[] {
 }
 
 function getPotentialCodexExecutables(prefix: string): string[] {
-  return getPotentialCodexPackageDirs(prefix).map((packageDir) => (
-    process.platform === 'win32'
-      ? join(
-          packageDir,
-          'node_modules',
-          '@openai',
-          'codex-win32-x64',
-          'vendor',
-          'x86_64-pc-windows-msvc',
-          'codex',
-          'codex.exe',
-        )
-      : join(packageDir, 'bin', 'codex')
-  ))
+  return getPotentialCodexPackageDirs(prefix).flatMap((packageDir) => {
+    if (process.platform !== 'win32') {
+      return [join(packageDir, 'bin', 'codex')]
+    }
+
+    const vendorDir = join(
+      packageDir,
+      'node_modules',
+      '@openai',
+      'codex-win32-x64',
+      'vendor',
+      'x86_64-pc-windows-msvc',
+    )
+
+    return [
+      join(vendorDir, 'bin', 'codex.exe'),
+      join(vendorDir, 'codex', 'codex.exe'),
+    ]
+  })
 }
 
 function getPotentialRipgrepExecutables(prefix: string): string[] {
-  return getPotentialCodexPackageDirs(prefix).map((packageDir) => (
-    process.platform === 'win32'
-      ? join(
-          packageDir,
-          'node_modules',
-          '@openai',
-          'codex-win32-x64',
-          'vendor',
-          'x86_64-pc-windows-msvc',
-          'path',
-          'rg.exe',
-        )
-      : join(packageDir, 'bin', 'rg')
-  ))
+  return getPotentialCodexPackageDirs(prefix).flatMap((packageDir) => {
+    if (process.platform !== 'win32') {
+      return [join(packageDir, 'bin', 'rg')]
+    }
+
+    const vendorDir = join(
+      packageDir,
+      'node_modules',
+      '@openai',
+      'codex-win32-x64',
+      'vendor',
+      'x86_64-pc-windows-msvc',
+    )
+
+    return [
+      join(vendorDir, 'codex-path', 'rg.exe'),
+      join(vendorDir, 'path', 'rg.exe'),
+    ]
+  })
 }
 
 export function canRunCommand(command: string, args: string[] = []): boolean {
