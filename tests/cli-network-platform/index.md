@@ -17,6 +17,7 @@ Return to the [manual test index](../../tests.md).
 | [Feature: Tunnel auto mode follows Tailscale IP detection](tunnel-auto-mode-follows-tailscale-ip-detection.md) |
 | [Feature: Reverse tunnel login is required unless request is trusted local or Tailscale](reverse-tunnel-login-is-required-unless-request-is-trusted-local-or-tailscale.md) |
 | [Feature: Cloudflare tunnel QR omits password auto-login path](cloudflare-tunnel-qr-omits-password-auto-login-path.md) |
+| [Cloudflare tunnel required startup](cloudflare-tunnel-required-startup.md) |
 | [Feature: Default runtime uses workspace-write sandbox with on-request approvals](default-runtime-uses-workspace-write-sandbox-with-on-request-approvals.md) |
 | [Feature: Windows npx install no longer depends on legacy PTY package](windows-npx-install-no-longer-depends-on-legacy-pty-package.md) |
 | [Feature: Default runtime uses unrestricted sandbox and no approvals](default-runtime-uses-unrestricted-sandbox-and-no-approvals.md) |

@@ -17,6 +17,7 @@ import {
   prependPathEntry,
   resolveCodexCommand,
 } from '../commandResolution.js'
+import { parseCloudflaredUrl, resolveTunnelStartOptions } from './tunnel.js'
 import {
   parseApprovalPolicy,
   parseSandboxMode,
@@ -307,14 +308,6 @@ function buildTunnelAutologinUrl(tunnelUrl: string, _password: string | undefine
   return tunnelUrl
 }
 
-function parseCloudflaredUrl(chunk: string): string | null {
-  const urlMatch = chunk.match(/https:\/\/[a-zA-Z0-9-]+\.trycloudflare\.com/g)
-  if (!urlMatch || urlMatch.length === 0) {
-    return null
-  }
-  return urlMatch[urlMatch.length - 1] ?? null
-}
-
 function getAccessibleUrls(port: number): string[] {
   const urls = new Set<string>([`http://localhost:${String(port)}`])
   try {
@@ -497,6 +490,7 @@ async function startServer(options: {
   port: string
   password: string | boolean
   tunnel: boolean
+  tunnelRequired: boolean
   open: boolean
   login: boolean
   memories: boolean
@@ -541,6 +535,7 @@ async function startServer(options: {
   process.env.CODEXUI_SERVER_PORT = String(port)
   let tunnelChild: ReturnType<typeof spawn> | null = null
   let tunnelUrl: string | null = null
+  let isShuttingDown = false
 
   if (options.tunnel) {
     try {
@@ -551,8 +546,20 @@ async function startServer(options: {
       const tunnel = await startCloudflaredTunnel(cloudflaredCommand, port)
       tunnelChild = tunnel.process
       tunnelUrl = tunnel.url
+      tunnelChild.once('exit', (code, signal) => {
+        if (isShuttingDown) return
+        const detail = signal ? `signal ${signal}` : `code ${String(code)}`
+        console.warn(`\n[cloudflared] Tunnel process exited (${detail}); remote access is no longer available.`)
+      })
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
+      if (options.tunnelRequired) {
+        await new Promise<void>((resolveClose) => {
+          server.close(() => resolveClose())
+        })
+        dispose()
+        throw new Error(`[cloudflared] Tunnel required but not started: ${message}`)
+      }
       console.warn(`\n[cloudflared] Tunnel not started: ${message}`)
     }
   }
@@ -600,6 +607,7 @@ async function startServer(options: {
   if (options.open) openBrowser(`http://localhost:${String(port)}`)
 
   function shutdown() {
+    isShuttingDown = true
     console.log('\nShutting down...')
     if (tunnelChild && !tunnelChild.killed) {
       tunnelChild.kill('SIGTERM')
@@ -658,19 +666,13 @@ program
   ) => {
     const rawArgv = process.argv.slice(2)
     const openProjectFlagIndex = rawArgv.findIndex((arg) => arg === '--open-project' || arg.startsWith('--open-project='))
-    const tunnelFlagExplicit = rawArgv.some((arg) => (
-      arg === '--tunnel'
-      || arg === '--no-tunnel'
-      || arg.startsWith('--tunnel=')
-      || arg.startsWith('--no-tunnel=')
-    ))
     const memoriesFlagExplicit = rawArgv.some((arg) => (
       arg === '--memories'
       || arg === '--no-memories'
       || arg.startsWith('--memories=')
       || arg.startsWith('--no-memories=')
     ))
-    const effectiveTunnel = tunnelFlagExplicit ? opts.tunnel : hasDetectedTailscaleIp()
+    const tunnelStartOptions = resolveTunnelStartOptions(rawArgv, opts.tunnel, hasDetectedTailscaleIp())
     if (memoriesFlagExplicit) {
       process.env.CODEXUI_MEMORIES = opts.memories ? 'true' : 'false'
     }
@@ -701,7 +703,7 @@ program
       }
       opts.approvalPolicy = parsedApprovalPolicy
     }
-    await startServer({ ...opts, tunnel: effectiveTunnel, projectPath: launchProject })
+    await startServer({ ...opts, ...tunnelStartOptions, projectPath: launchProject })
   })
 
 program.command('login').description('Install/check Codex CLI and run `codex login`').action(runLogin)
