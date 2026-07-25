@@ -14,6 +14,7 @@ import {
   isThreadMaterializationPendingError,
   isThreadNotFoundError,
   isUnauthenticatedRateLimitError,
+  shouldMergeImportedThreadsIntoThreadList,
   writeFreeModeStateFile,
   writeWorkspaceRootsState,
 } from './codexAppServerBridge'
@@ -217,6 +218,17 @@ describe('deleteArchivedThread', () => {
     } finally {
       await rm(codexHome, { recursive: true, force: true })
     }
+  })
+})
+
+describe('shouldMergeImportedThreadsIntoThreadList', () => {
+  it('does not merge active imported sessions into archived thread lists', () => {
+    expect(shouldMergeImportedThreadsIntoThreadList('thread/list', { archived: true })).toBe(false)
+  })
+
+  it('keeps imported active sessions in normal thread lists', () => {
+    expect(shouldMergeImportedThreadsIntoThreadList('thread/list', { archived: false })).toBe(true)
+    expect(shouldMergeImportedThreadsIntoThreadList('thread/list', {})).toBe(true)
   })
 })
 

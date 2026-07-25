@@ -1840,6 +1840,12 @@ function mergeImportedThreadsIntoThreadListResult(result: unknown): unknown {
   }
 }
 
+export function shouldMergeImportedThreadsIntoThreadList(method: string, params: unknown): boolean {
+  if (method !== 'thread/list') return false
+  const record = asRecord(params)
+  return record?.archived !== true
+}
+
 async function collectProjectChatZipEntries(projectRoot: string): Promise<ProjectZipVirtualEntry[]> {
   const canonicalProjectRoot = await realpath(projectRoot)
   const codexHome = getCodexHomeDir()
@@ -8052,7 +8058,7 @@ export function createCodexBridgeMiddleware(): CodexBridgeMiddleware {
         const errorMergedResult = THREAD_METHODS_WITH_TURNS.has(body.method)
           ? mergeStreamTurnErrorsIntoThreadResult(appServer, trimmedResult)
           : trimmedResult
-        const listMergedResult = body.method === 'thread/list'
+        const listMergedResult = shouldMergeImportedThreadsIntoThreadList(body.method, body.params ?? null)
           ? mergeImportedThreadsIntoThreadListResult(errorMergedResult)
           : errorMergedResult
         const sanitizedResult = await sanitizeThreadTurnsInlinePayloads(body.method, listMergedResult)

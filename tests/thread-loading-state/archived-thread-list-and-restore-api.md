@@ -24,6 +24,7 @@
 #### Expected results
 
 - Archived listing uses its own cursor and does not alter the active thread-list cursor.
+- Archived listing does not include active imported sessions from `.codex/sessions`.
 - The restored id disappears from `archived:true` results.
 - The restored id appears in `archived:false` results without direct filesystem moves.
 - No archived-list request occurs during normal app startup before the archive surface is opened.
