@@ -1565,6 +1565,17 @@ export async function unarchiveThread(threadId: string): Promise<void> {
   await callRpc('thread/unarchive', { threadId })
 }
 
+export async function deleteArchivedThread(threadId: string): Promise<void> {
+  const query = new URLSearchParams({ threadId })
+  const response = await fetch(`/codex-api/archived-thread?${query.toString()}`, {
+    method: 'DELETE',
+  })
+  const payload = await readJsonResponse(response)
+  if (!response.ok) {
+    throw new Error(getErrorMessageFromPayload(payload, 'Failed to delete archived thread'))
+  }
+}
+
 export async function renameThread(threadId: string, threadName: string): Promise<void> {
   await callRpc('thread/name/set', { threadId, name: threadName })
 }

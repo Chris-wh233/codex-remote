@@ -45,16 +45,29 @@
                 <span>{{ formatUpdatedAt(thread.updatedAtIso) }}</span>
               </p>
             </div>
-            <button
-              class="archived-restore"
-              type="button"
-              :disabled="restoringByThreadId[thread.id] === true"
-              :title="t('Restore thread')"
-              @click="restoreThread(thread)"
-            >
-              <IconTablerArrowBackUp class="archived-restore-icon" />
-              <span>{{ restoringByThreadId[thread.id] ? t('Restoring...') : t('Restore') }}</span>
-            </button>
+            <div class="archived-thread-actions">
+              <button
+                class="archived-restore"
+                type="button"
+                :disabled="restoringByThreadId[thread.id] === true || deletingByThreadId[thread.id] === true"
+                :title="t('Restore thread')"
+                @click="restoreThread(thread)"
+              >
+                <IconTablerArrowBackUp class="archived-restore-icon" />
+                <span>{{ restoringByThreadId[thread.id] ? t('Restoring...') : t('Restore') }}</span>
+              </button>
+              <button
+                class="archived-delete"
+                type="button"
+                :data-confirming="deleteConfirmThreadId === thread.id ? 'true' : 'false'"
+                :disabled="restoringByThreadId[thread.id] === true || deletingByThreadId[thread.id] === true"
+                :title="deleteConfirmThreadId === thread.id ? t('Confirm permanent delete') : t('Delete permanently')"
+                @click="deleteThreadPermanently(thread)"
+              >
+                <IconTablerTrash class="archived-delete-icon" />
+                <span>{{ deletingByThreadId[thread.id] ? t('Deleting...') : deleteConfirmThreadId === thread.id ? t('Confirm') : t('Delete') }}</span>
+              </button>
+            </div>
           </li>
         </ul>
       </section>
@@ -74,12 +87,13 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { getArchivedThreadGroupsPage, unarchiveThread } from '../../api/codexGateway'
+import { deleteArchivedThread, getArchivedThreadGroupsPage, unarchiveThread } from '../../api/codexGateway'
 import { useUiLanguage } from '../../composables/useUiLanguage'
 import type { UiProjectGroup, UiThread } from '../../types/codex'
 import IconTablerArrowBackUp from '../icons/IconTablerArrowBackUp.vue'
 import IconTablerFolder from '../icons/IconTablerFolder.vue'
 import IconTablerSearch from '../icons/IconTablerSearch.vue'
+import IconTablerTrash from '../icons/IconTablerTrash.vue'
 
 const emit = defineEmits<{
   restored: [thread: UiThread]
@@ -97,6 +111,8 @@ const isLoading = ref(false)
 const hasLoaded = ref(false)
 const loadError = ref('')
 const restoringByThreadId = ref<Record<string, boolean>>({})
+const deletingByThreadId = ref<Record<string, boolean>>({})
+const deleteConfirmThreadId = ref('')
 let refreshTimer: number | null = null
 let refreshPending = false
 
@@ -151,6 +167,7 @@ async function loadArchivedThreads(reset: boolean): Promise<void> {
     groups.value = reset ? page.groups : mergeThreadGroupPages(groups.value, page.groups)
     nextCursor.value = page.nextCursor
     hasLoaded.value = true
+    if (reset) deleteConfirmThreadId.value = ''
   } catch (error) {
     loadError.value = error instanceof Error ? error.message : t('Failed to load archived threads')
   } finally {
@@ -177,12 +194,34 @@ async function restoreThread(thread: UiThread): Promise<void> {
   try {
     await unarchiveThread(thread.id)
     removeThread(thread.id)
+    if (deleteConfirmThreadId.value === thread.id) deleteConfirmThreadId.value = ''
     emit('restored', thread)
   } catch (error) {
     loadError.value = error instanceof Error ? error.message : t('Failed to restore thread')
   } finally {
     const { [thread.id]: _removed, ...remaining } = restoringByThreadId.value
     restoringByThreadId.value = remaining
+  }
+}
+
+async function deleteThreadPermanently(thread: UiThread): Promise<void> {
+  if (restoringByThreadId.value[thread.id] || deletingByThreadId.value[thread.id]) return
+  if (deleteConfirmThreadId.value !== thread.id) {
+    deleteConfirmThreadId.value = thread.id
+    return
+  }
+
+  deletingByThreadId.value = { ...deletingByThreadId.value, [thread.id]: true }
+  loadError.value = ''
+  try {
+    await deleteArchivedThread(thread.id)
+    removeThread(thread.id)
+    if (deleteConfirmThreadId.value === thread.id) deleteConfirmThreadId.value = ''
+  } catch (error) {
+    loadError.value = error instanceof Error ? error.message : t('Failed to delete archived thread')
+  } finally {
+    const { [thread.id]: _removed, ...remaining } = deletingByThreadId.value
+    deletingByThreadId.value = remaining
   }
 }
 
@@ -231,7 +270,8 @@ onBeforeUnmount(() => {
 }
 
 .archived-refresh-icon,
-.archived-restore-icon {
+.archived-restore-icon,
+.archived-delete-icon {
   @apply h-4 w-4;
 }
 
@@ -303,6 +343,18 @@ onBeforeUnmount(() => {
   @apply flex h-8 min-w-24 items-center justify-center gap-1.5 rounded-md border border-zinc-300 px-2.5 text-sm font-medium text-zinc-700 transition hover:bg-zinc-100 hover:text-zinc-950 disabled:cursor-wait disabled:opacity-60;
 }
 
+.archived-thread-actions {
+  @apply flex shrink-0 items-center gap-2;
+}
+
+.archived-delete {
+  @apply flex h-8 min-w-24 items-center justify-center gap-1.5 rounded-md border border-rose-200 px-2.5 text-sm font-medium text-rose-600 transition hover:bg-rose-50 hover:text-rose-700 disabled:cursor-wait disabled:opacity-60;
+}
+
+.archived-delete[data-confirming='true'] {
+  @apply border-rose-600 bg-rose-600 text-white hover:bg-rose-700 hover:text-white;
+}
+
 .archived-load-more {
   @apply mx-auto my-4 flex h-9 min-w-28 items-center justify-center rounded-md border border-zinc-300 px-4 text-sm font-medium text-zinc-700 transition hover:bg-zinc-100 disabled:cursor-wait disabled:opacity-60;
 }
@@ -312,8 +364,13 @@ onBeforeUnmount(() => {
     @apply grid-cols-1;
   }
 
-  .archived-restore {
-    @apply w-full;
+  .archived-thread-actions {
+    @apply grid w-full grid-cols-2 gap-2;
+  }
+
+  .archived-restore,
+  .archived-delete {
+    @apply min-w-0 w-full;
   }
 }
 </style>

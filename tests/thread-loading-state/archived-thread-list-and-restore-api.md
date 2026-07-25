@@ -1,9 +1,10 @@
-### Feature: Archived thread list and restore API
+### Feature: Archived thread list, restore API, and permanent delete
 
 #### Prerequisites / setup
 
 - Codex CLI app-server supports `thread/list` and `thread/unarchive`.
-- At least one archived thread exists in the active `CODEX_HOME`.
+- At least two archived test threads exist in the active `CODEX_HOME`.
+- One archived test thread is disposable and can be permanently deleted.
 
 #### Actions
 
@@ -15,7 +16,10 @@
 6. Filter by title, preview, project name, and cwd, then clear the filter.
 7. Restore one row and confirm it disappears from the archived page and appears in the active sidebar without navigating away.
 8. While the archived page remains open, archive or restore a thread from another connected client.
-9. Verify the page in light and dark themes at 1440x900, 375x812, and 768x1024.
+9. Click `Delete` on the disposable archived row, confirm the button changes to `Confirm`, then click it again.
+10. Verify the deleted row disappears from the archived page.
+11. Refresh the archived page and confirm the deleted row does not return.
+12. Verify the page in light and dark themes at 1440x900, 375x812, and 768x1024.
 
 #### Expected results
 
@@ -26,8 +30,11 @@
 - Opening the archive surface issues one initial bounded archived-list request and no per-row detail requests.
 - External `thread/archived` and `thread/unarchived` notifications refresh the open archived page without a manual reload.
 - The archived page reuses the app's existing notification stream; notification bursts are debounced and do not create another WebSocket or SSE connection.
-- Search, restore controls, paths, titles, and timestamps do not overlap or overflow at the tested viewports.
+- Permanent delete first requires inline confirmation and cannot be triggered by one click.
+- Permanent delete removes the archived session file, local title cache entry, pinned-thread cache entry, and `state_5.sqlite` thread row when that database exists.
+- Search, restore/delete controls, paths, titles, and timestamps do not overlap or overflow at the tested viewports.
 
 #### Rollback / cleanup
 
 - Re-archive the restored test thread with `thread/archive`.
+- No rollback is available for the permanently deleted disposable archived thread.

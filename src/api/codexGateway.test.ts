@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
+  deleteArchivedThread,
   getArchivedThreadGroupsPage,
   getAvailableModelIds,
   getThreadDetail,
@@ -111,6 +112,27 @@ describe('archived thread lifecycle', () => {
     expect(requests).toEqual([{
       method: 'thread/unarchive',
       params: { threadId: 'archived-thread' },
+    }])
+  })
+
+  it('deletes an archived thread through the archived-thread API', async () => {
+    const requests: Array<{ url: string; method: string }> = []
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      requests.push({
+        url: String(input),
+        method: init?.method ?? 'GET',
+      })
+      return new Response(JSON.stringify({ data: { deleted: true } }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    }))
+
+    await deleteArchivedThread('archived-thread')
+
+    expect(requests).toEqual([{
+      url: '/codex-api/archived-thread?threadId=archived-thread',
+      method: 'DELETE',
     }])
   })
 })

@@ -2503,6 +2503,62 @@ function isArchivedThreadReadResult(threadReadResult: unknown): boolean {
   return sessionPath.split(/[\\/]+/u).includes('archived_sessions')
 }
 
+function readThreadSessionPath(threadReadResult: unknown): string {
+  const record = asRecord(threadReadResult)
+  const thread = asRecord(record?.thread)
+  return readNonEmptyString(thread?.path)
+}
+
+function deleteArchivedThreadFromStateDb(threadId: string): void {
+  const stateDbPath = join(getCodexHomeDir(), 'state_5.sqlite')
+  if (!existsSync(stateDbPath)) return
+  const result = spawnSync('sqlite3', [stateDbPath, `DELETE FROM threads WHERE id = ${sqlString(threadId)};`], { encoding: 'utf8' })
+  if (result.status !== 0) {
+    const details = [result.error?.message, result.stderr, result.stdout].filter(Boolean).join('\n').trim()
+    throw new Error(details || 'Failed to remove thread from state database')
+  }
+}
+
+async function removeThreadFromLocalCaches(threadId: string): Promise<void> {
+  const cache = await readThreadTitleCache()
+  await writeThreadTitleCache(removeFromThreadTitleCache(cache, threadId))
+
+  const pinnedThreadIds = await readPinnedThreadIds()
+  if (pinnedThreadIds.includes(threadId)) {
+    await writePinnedThreadIds(pinnedThreadIds.filter((id) => id !== threadId))
+  }
+}
+
+export async function deleteArchivedThread(appServer: RpcExecutor, threadId: string): Promise<{ deleted: true }> {
+  const normalizedThreadId = threadId.trim()
+  if (!normalizedThreadId) throw new Error('Missing threadId')
+
+  const threadReadResult = await appServer.rpc('thread/read', {
+    threadId: normalizedThreadId,
+    includeTurns: false,
+  })
+  if (!isArchivedThreadReadResult(threadReadResult)) {
+    throw new Error('Thread is not archived')
+  }
+
+  const sessionPath = readThreadSessionPath(threadReadResult)
+  if (!sessionPath) throw new Error('Archived thread session path is missing')
+
+  const archivedRoot = await realpath(join(getCodexHomeDir(), 'archived_sessions'))
+  const canonicalSessionPath = await realpath(sessionPath)
+  if (!isSameOrDescendantPath(canonicalSessionPath, archivedRoot)) {
+    throw new Error('Archived thread session path is outside archived_sessions')
+  }
+
+  const sessionInfo = await stat(canonicalSessionPath)
+  if (!sessionInfo.isFile()) throw new Error('Archived thread session path is not a file')
+
+  deleteArchivedThreadFromStateDb(normalizedThreadId)
+  await removeThreadFromLocalCaches(normalizedThreadId)
+  await rm(canonicalSessionPath, { force: false })
+  return { deleted: true }
+}
+
 export async function callRpcWithArchiveRecovery(
   appServer: RpcExecutor,
   method: string,
@@ -7916,6 +7972,21 @@ export function createCodexBridgeMiddleware(): CodexBridgeMiddleware {
 
       if (req.method === 'POST' && url.pathname === '/codex-api/upload-file') {
         handleFileUpload(req, res)
+        return
+      }
+
+      if (req.method === 'DELETE' && url.pathname === '/codex-api/archived-thread') {
+        const threadId = url.searchParams.get('threadId')?.trim() ?? ''
+        if (!threadId) {
+          setJson(res, 400, { error: 'Missing threadId' })
+          return
+        }
+        try {
+          const result = await deleteArchivedThread(appServer, threadId)
+          setJson(res, 200, { data: result })
+        } catch (error) {
+          setJson(res, 400, { error: getErrorMessage(error, 'Failed to delete archived thread') })
+        }
         return
       }
 

@@ -1884,14 +1884,20 @@
 :root.dark .archived-search,
 :root.dark .archived-refresh,
 :root.dark .archived-restore,
+:root.dark .archived-delete,
 :root.dark .archived-load-more {
   @apply border-zinc-700 bg-zinc-950 text-zinc-300;
 }
 
 :root.dark .archived-refresh:hover,
 :root.dark .archived-restore:hover,
+:root.dark .archived-delete:hover,
 :root.dark .archived-load-more:hover {
   @apply bg-zinc-900 text-zinc-50;
+}
+
+:root.dark .archived-delete[data-confirming='true'] {
+  @apply border-rose-500 bg-rose-600 text-white hover:bg-rose-700 hover:text-white;
 }
 
 :root.dark .archived-search-input,

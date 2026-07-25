@@ -7,6 +7,7 @@ import {
   callRpcWithArchiveRecovery,
   canonicalizeThreadListResponseForRead,
   canonicalizeWorkspaceRootsStateForRead,
+  deleteArchivedThread,
   ensureDefaultFreeModeStateForMissingAuthSync,
   hasUsableCodexAuth,
   isEmptyThreadReadError,
@@ -136,6 +137,86 @@ describe('callRpcWithArchiveRecovery', () => {
         params: { threadId: 'test-thread', input: [{ type: 'text', text: 'hi' }] },
       },
     ])
+  })
+})
+
+describe('deleteArchivedThread', () => {
+  it('deletes an archived session file and removes local thread caches', async () => {
+    const codexHome = await mkdtemp(join(tmpdir(), 'codex-home-delete-archived-'))
+    const archivedRoot = join(codexHome, 'archived_sessions')
+    const sessionPath = join(archivedRoot, 'rollout-archived-thread.jsonl')
+    process.env.CODEX_HOME = codexHome
+
+    try {
+      await mkdir(archivedRoot, { recursive: true })
+      await writeFile(sessionPath, '{"type":"session_meta","payload":{"id":"archived-thread"}}\n', 'utf8')
+      await writeFile(join(codexHome, '.codex-global-state.json'), JSON.stringify({
+        'thread-titles': {
+          titles: {
+            'archived-thread': 'Archived title',
+            'other-thread': 'Other title',
+          },
+          order: ['archived-thread', 'other-thread'],
+        },
+        'pinned-thread-ids': ['archived-thread', 'other-thread'],
+      }), 'utf8')
+
+      const appServer = {
+        async rpc(method: string): Promise<unknown> {
+          if (method !== 'thread/read') throw new Error(`unexpected method ${method}`)
+          return {
+            thread: {
+              id: 'archived-thread',
+              path: sessionPath,
+            },
+          }
+        },
+      }
+
+      await expect(deleteArchivedThread(appServer, 'archived-thread')).resolves.toEqual({ deleted: true })
+      await expect(stat(sessionPath)).rejects.toThrow()
+
+      const rawState = JSON.parse(await readFile(join(codexHome, '.codex-global-state.json'), 'utf8')) as Record<string, unknown>
+      expect(rawState['thread-titles']).toEqual({
+        titles: {
+          'other-thread': 'Other title',
+        },
+        order: ['other-thread'],
+      })
+      expect(rawState['pinned-thread-ids']).toEqual(['other-thread'])
+    } finally {
+      await rm(codexHome, { recursive: true, force: true })
+    }
+  })
+
+  it('rejects non-archived session files', async () => {
+    const codexHome = await mkdtemp(join(tmpdir(), 'codex-home-delete-active-'))
+    const sessionsRoot = join(codexHome, 'sessions')
+    const sessionPath = join(sessionsRoot, 'rollout-active-thread.jsonl')
+    process.env.CODEX_HOME = codexHome
+
+    try {
+      await mkdir(sessionsRoot, { recursive: true })
+      await mkdir(join(codexHome, 'archived_sessions'), { recursive: true })
+      await writeFile(sessionPath, '{"type":"session_meta","payload":{"id":"active-thread"}}\n', 'utf8')
+
+      const appServer = {
+        async rpc(method: string): Promise<unknown> {
+          if (method !== 'thread/read') throw new Error(`unexpected method ${method}`)
+          return {
+            thread: {
+              id: 'active-thread',
+              path: sessionPath,
+            },
+          }
+        },
+      }
+
+      await expect(deleteArchivedThread(appServer, 'active-thread')).rejects.toThrow('Thread is not archived')
+      await expect(stat(sessionPath)).resolves.toBeTruthy()
+    } finally {
+      await rm(codexHome, { recursive: true, force: true })
+    }
   })
 })
 
