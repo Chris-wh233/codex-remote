@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
@@ -75,7 +76,11 @@ namespace CodexAppWatchdog
     internal sealed class MainForm : Form
     {
         private readonly ProcessSupervisor supervisor = new ProcessSupervisor();
+        private readonly EndpointHealthProbe healthProbe = new EndpointHealthProbe();
         private readonly AppSettings settings;
+        private readonly System.Windows.Forms.Timer monitorTimer;
+        private readonly RestartBudget restartBudget =
+            new RestartBudget(5, TimeSpan.FromMinutes(30));
 
         private ToggleSwitch runToggle;
         private Label statusLabel;
@@ -91,11 +96,20 @@ namespace CodexAppWatchdog
         private RichTextBox logTextBox;
         private Button copyUrlButton;
         private Button openUrlButton;
+        private Uri currentTunnelUrl;
+        private int actualPort;
+        private DateTime? nextCheckAt;
+        private string cachedPassword = string.Empty;
+        private bool requestedRunning;
+        private bool checkInProgress;
+        private bool restartInProgress;
+        private int consecutiveFailures;
         private bool closing;
 
         public MainForm()
         {
             settings = SettingsStore.Load();
+            monitorTimer = new System.Windows.Forms.Timer { Interval = 1000 };
             InitializeWindow();
             BuildLayout();
             LoadSettingsIntoControls();
@@ -336,6 +350,7 @@ namespace CodexAppWatchdog
         private void WireEvents()
         {
             runToggle.CheckedChanged += RunToggleChanged;
+            monitorTimer.Tick += MonitorTimerTick;
             tunnelCheckBox.CheckedChanged += delegate
             {
                 passwordTextBox.Enabled = tunnelCheckBox.Checked || !runToggle.Checked;
@@ -349,24 +364,33 @@ namespace CodexAppWatchdog
                 SafeUi(delegate
                 {
                     tunnelUrlTextBox.Text = uri.AbsoluteUri;
+                    currentTunnelUrl = uri;
                     copyUrlButton.Enabled = true;
                     openUrlButton.Enabled = true;
                     SetStatus("隧道已建立", Color.FromArgb(13, 148, 136));
+                    ScheduleCheck(TimeSpan.FromSeconds(3));
                 });
             };
             supervisor.BoundPortDiscovered += delegate(int port)
             {
                 SafeUi(delegate
                 {
+                    actualPort = port;
                     localUrlValueLabel.Text = "http://127.0.0.1:" + port;
+                    if (!tunnelCheckBox.Checked)
+                    {
+                        ScheduleCheck(TimeSpan.FromSeconds(2));
+                    }
                 });
             };
             supervisor.ProcessExited += delegate(int exitCode)
             {
                 SafeUi(delegate
                 {
-                    SetStatus("进程已退出", Color.FromArgb(220, 38, 38));
-                    runToggle.Checked = false;
+                    if (requestedRunning && !restartInProgress)
+                    {
+                        BeginUnexpectedExitRecovery(exitCode);
+                    }
                 });
             };
             FormClosing += HandleFormClosing;
@@ -380,18 +404,18 @@ namespace CodexAppWatchdog
                 {
                     ValidateStartInputs();
                     SaveControlsToSettings();
+                    requestedRunning = true;
+                    cachedPassword = passwordTextBox.Text;
+                    actualPort = Decimal.ToInt32(portInput.Value);
+                    currentTunnelUrl = null;
+                    consecutiveFailures = 0;
+                    restartBudget.Reset();
                     SetControlsEnabled(false);
                     tunnelUrlTextBox.Clear();
                     copyUrlButton.Enabled = false;
                     openUrlButton.Enabled = false;
                     SetStatus("正在启动", Color.FromArgb(217, 119, 6));
-                    supervisor.Start(new LaunchOptions
-                    {
-                        NpxPath = npxPathTextBox.Text.Trim(),
-                        Port = Decimal.ToInt32(portInput.Value),
-                        UseTunnel = tunnelCheckBox.Checked,
-                        Password = passwordTextBox.Text
-                    });
+                    StartSupervisedProcess();
                     pidValueLabel.Text = supervisor.ProcessId.HasValue
                         ? supervisor.ProcessId.Value.ToString()
                         : "-";
@@ -400,6 +424,7 @@ namespace CodexAppWatchdog
                 }
                 catch (Exception error)
                 {
+                    requestedRunning = false;
                     AppendLog("启动失败：" + error.Message);
                     SetStatus("启动失败", Color.FromArgb(220, 38, 38));
                     runToggle.Checked = false;
@@ -408,6 +433,10 @@ namespace CodexAppWatchdog
             }
             else
             {
+                requestedRunning = false;
+                monitorTimer.Stop();
+                nextCheckAt = null;
+                checkInProgress = false;
                 SetStatus("正在停止", Color.FromArgb(217, 119, 6));
                 SetControlsEnabled(false);
                 await supervisor.StopAsync();
@@ -415,6 +444,7 @@ namespace CodexAppWatchdog
                 localUrlValueLabel.Text = "-";
                 nextCheckValueLabel.Text = "监测尚未开始";
                 tunnelUrlTextBox.Clear();
+                currentTunnelUrl = null;
                 copyUrlButton.Enabled = false;
                 openUrlButton.Enabled = false;
                 SetStatus("已停止", Color.FromArgb(100, 116, 139));
@@ -423,6 +453,214 @@ namespace CodexAppWatchdog
                     SetControlsEnabled(true);
                 }
             }
+        }
+
+        private void StartSupervisedProcess()
+        {
+            supervisor.Start(new LaunchOptions
+            {
+                NpxPath = npxPathTextBox.Text.Trim(),
+                Port = Decimal.ToInt32(portInput.Value),
+                UseTunnel = tunnelCheckBox.Checked,
+                Password = cachedPassword
+            });
+        }
+
+        private async void MonitorTimerTick(object sender, EventArgs eventArgs)
+        {
+            if (!requestedRunning || checkInProgress || restartInProgress)
+            {
+                return;
+            }
+
+            if (!nextCheckAt.HasValue)
+            {
+                return;
+            }
+
+            TimeSpan remaining = nextCheckAt.Value - DateTime.Now;
+            if (remaining > TimeSpan.Zero)
+            {
+                nextCheckValueLabel.Text = FormatRemaining(remaining);
+                return;
+            }
+
+            await RunHealthCheckAsync();
+        }
+
+        private async Task RunHealthCheckAsync()
+        {
+            if (checkInProgress || !requestedRunning)
+            {
+                return;
+            }
+
+            checkInProgress = true;
+            nextCheckAt = null;
+            nextCheckValueLabel.Text = "正在检测";
+            SetStatus("正在检测", Color.FromArgb(2, 132, 199));
+
+            try
+            {
+                Uri localUri = new Uri("http://127.0.0.1:" + actualPort + "/");
+                HealthProbeResult localResult = await healthProbe.ProbeAsync(
+                    localUri,
+                    CancellationToken.None);
+                AppendProbeLog("本地", localResult);
+
+                HealthProbeResult tunnelResult = null;
+                if (localResult.Success && tunnelCheckBox.Checked)
+                {
+                    if (currentTunnelUrl == null)
+                    {
+                        tunnelResult = HealthProbeResult.Failed(
+                            null,
+                            TimeSpan.Zero,
+                            "尚未捕获临时域名");
+                    }
+                    else
+                    {
+                        tunnelResult = await healthProbe.ProbeAsync(
+                            currentTunnelUrl,
+                            CancellationToken.None);
+                    }
+                    AppendProbeLog("Tunnel", tunnelResult);
+                }
+
+                bool healthy = localResult.Success
+                    && (!tunnelCheckBox.Checked
+                        || (tunnelResult != null && tunnelResult.Success));
+                if (healthy)
+                {
+                    consecutiveFailures = 0;
+                    SetStatus("运行正常", Color.FromArgb(13, 148, 136));
+                    ScheduleCheck(TimeSpan.FromMinutes(
+                        Decimal.ToInt32(intervalInput.Value)));
+                    return;
+                }
+
+                consecutiveFailures++;
+                if (consecutiveFailures == 1)
+                {
+                    SetStatus("等待复核", Color.FromArgb(217, 119, 6));
+                    AppendLog("检测失败，将在 10 秒后复核；暂不重启。");
+                    ScheduleCheck(TimeSpan.FromSeconds(10));
+                    return;
+                }
+
+                await RestartAfterFailureAsync(
+                    localResult.Success ? "公网 Tunnel 不可用" : "本地服务不可用");
+            }
+            finally
+            {
+                checkInProgress = false;
+            }
+        }
+
+        private async Task RestartAfterFailureAsync(string reason)
+        {
+            if (!requestedRunning || restartInProgress)
+            {
+                return;
+            }
+
+            if (!restartBudget.CanRestart(DateTime.Now))
+            {
+                SetStatus("自动恢复已暂停", Color.FromArgb(220, 38, 38));
+                AppendLog("30 分钟内已自动重启 5 次。为避免重启循环，自动恢复已暂停。");
+                nextCheckValueLabel.Text = "请手动关闭后重试";
+                return;
+            }
+
+            restartInProgress = true;
+            try
+            {
+                SetStatus("正在恢复", Color.FromArgb(217, 119, 6));
+                AppendLog(reason + "，正在执行受控重启。");
+                nextCheckAt = null;
+                await supervisor.StopAsync();
+                if (!requestedRunning)
+                {
+                    return;
+                }
+
+                await Task.Delay(2000);
+                currentTunnelUrl = null;
+                tunnelUrlTextBox.Clear();
+                copyUrlButton.Enabled = false;
+                openUrlButton.Enabled = false;
+                consecutiveFailures = 0;
+                restartBudget.Record(DateTime.Now);
+                StartSupervisedProcess();
+                pidValueLabel.Text = supervisor.ProcessId.HasValue
+                    ? supervisor.ProcessId.Value.ToString()
+                    : "-";
+                SetStatus("等待新隧道", Color.FromArgb(217, 119, 6));
+                ScheduleCheck(TimeSpan.FromSeconds(45));
+            }
+            catch (Exception error)
+            {
+                AppendLog("自动重启失败：" + error.Message);
+                SetStatus("恢复失败", Color.FromArgb(220, 38, 38));
+                ScheduleCheck(TimeSpan.FromSeconds(30));
+            }
+            finally
+            {
+                restartInProgress = false;
+            }
+        }
+
+        private async void BeginUnexpectedExitRecovery(int exitCode)
+        {
+            if (!requestedRunning || restartInProgress)
+            {
+                return;
+            }
+
+            consecutiveFailures = 2;
+            await RestartAfterFailureAsync("codexapp 意外退出，退出码 " + exitCode);
+        }
+
+        private void ScheduleCheck(TimeSpan delay)
+        {
+            if (!requestedRunning)
+            {
+                return;
+            }
+
+            nextCheckAt = DateTime.Now.Add(delay);
+            nextCheckValueLabel.Text = FormatRemaining(delay);
+            monitorTimer.Start();
+        }
+
+        private void AppendProbeLog(string target, HealthProbeResult result)
+        {
+            string code = result.StatusCode.HasValue
+                ? "HTTP " + result.StatusCode.Value
+                : "无 HTTP 响应";
+            AppendLog(
+                target
+                + "检测："
+                + (result.Success ? "正常" : "失败")
+                + "，"
+                + code
+                + "，"
+                + Math.Round(result.Elapsed.TotalSeconds, 2)
+                + " 秒，"
+                + result.Detail);
+        }
+
+        private static string FormatRemaining(TimeSpan remaining)
+        {
+            int totalSeconds = Math.Max(0, (int)Math.Ceiling(remaining.TotalSeconds));
+            if (totalSeconds < 60)
+            {
+                return totalSeconds + " 秒后";
+            }
+
+            int minutes = totalSeconds / 60;
+            int seconds = totalSeconds % 60;
+            return minutes + " 分 " + seconds + " 秒后";
         }
 
         private void ValidateStartInputs()
@@ -508,9 +746,14 @@ namespace CodexAppWatchdog
 
             closing = true;
             eventArgs.Cancel = true;
+            requestedRunning = false;
+            monitorTimer.Stop();
             runToggle.Enabled = false;
             await supervisor.StopAsync();
             passwordTextBox.Clear();
+            cachedPassword = string.Empty;
+            healthProbe.Dispose();
+            monitorTimer.Dispose();
             supervisor.Dispose();
             eventArgs.Cancel = false;
             Close();

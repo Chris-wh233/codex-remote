@@ -27,9 +27,17 @@ namespace CodexAppWatchdog
 
             Match match = TunnelPattern.Match(line);
             Uri uri;
-            return match.Success && Uri.TryCreate(match.Groups[1].Value, UriKind.Absolute, out uri)
-                ? uri
-                : null;
+            if (!match.Success
+                || !Uri.TryCreate(match.Groups[1].Value, UriKind.Absolute, out uri)
+                || string.Equals(
+                    uri.Host,
+                    "api.trycloudflare.com",
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                return null;
+            }
+
+            return uri;
         }
 
         public static int? ParseBoundPort(string line)
@@ -98,6 +106,12 @@ namespace CodexAppWatchdog
                 if (process != null && !process.HasExited)
                 {
                     throw new InvalidOperationException("codexapp 已经在运行。");
+                }
+
+                if (process != null)
+                {
+                    process.Dispose();
+                    process = null;
                 }
 
                 stopping = false;
@@ -276,12 +290,14 @@ namespace CodexAppWatchdog
             }
 
             bool wasStopping;
+            bool isCurrentProcess;
             lock (sync)
             {
                 wasStopping = stopping;
+                isCurrentProcess = ReferenceEquals(process, exitedProcess);
             }
 
-            if (!wasStopping)
+            if (isCurrentProcess && !wasStopping)
             {
                 RaiseLog("codexapp 意外退出，退出码 " + exitCode + "。");
                 Action<int> handler = ProcessExited;
