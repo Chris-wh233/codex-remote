@@ -28,3 +28,4 @@ Return to the [manual test index](../../tests.md).
 | [Startup welcome log uses repository GitHub URL](startup-welcome-log-uses-repository-github-url.md) |
 | [Home route no longer crashes on dev startup](home-route-no-longer-crashes-on-dev-startup.md) |
 | [Windows Codex npm vendor layout resolution](windows-codex-vendor-layout-resolution.md) |
+| [Cross-Platform CodexApp Watchdog Terminal](codexapp-watchdog-terminal.md) |
